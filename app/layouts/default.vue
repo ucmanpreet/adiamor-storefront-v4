@@ -10,7 +10,7 @@
       </div>
     </a>
 
-    <!-- <Header /> -->
+    <Header />
 
     <!-- Add Breadcrumbs component here -->
     <BreadCrumb :breadCrumbs="breadcrumbs" v-show="checkRoute && (breadcrumbs?.length || isCartPage)" />
