@@ -97,6 +97,13 @@ useHead(() => {
 
     if (!loader.value && isValidProduct.value) {
         const prod = product.value || {};
+        // The bundle is setting + diamond: its name, price and the diamond's details must reach the meta too
+        const bundleData = productData.value || {};
+        const dia = bundleData.diamond || {};
+        // What the customer pays for the whole bundle (setting + diamond)
+        const bundlePrice = bundleData.discounted_price ?? bundleData.price ?? prod.price ?? 0;
+        const bundleName = bundleData.name || prod.name;
+        const bundleAvailable = (prod?.is_available ?? true) && (dia?.is_available ?? true);
         // Bundle: the only page that keeps its query string; absolute, single slashes
         const canonicalUrl = metaUrl(config.storeFrontHomeURL, route.fullPath, true);
         const getPrimaryImage = (prod) => {
@@ -108,42 +115,41 @@ useHead(() => {
             return images[0]?.path || '';
         };
 
-        const title = prod?.meta_title || prod?.name || 'Default Title';
-        const description = prod?.meta_description || '';
-        const keywords = prod?.meta_keywords || '';
+        const title = bundleName || prod?.meta_title || 'Default Title';
+        const description = [bundleName, dia?.description || dia?.meta_description, prod?.meta_description]
+            .map(t => String(t || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim())
+            .filter(Boolean)
+            .join('. ')
+            .replace(/\.\.+/g, '.');
+        const keywords = [prod?.meta_keywords, dia?.meta_keywords].filter(Boolean).join(', ');
         const image = prod?.og_image_url || getPrimaryImage(prod);
         const priceValidUntil = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
 
-        const buildOffers = () => {
-            if (prod?.variants?.length) {
-                return prod.variants.map(v => ({
-                    '@type': 'Offer',
-                    'url': canonicalUrl,
-                    'sku': v.sku,
-                    'priceCurrency': prod.currency || 'USD',
-                    'price': String(v.price || prod.price || 0),
-                    'priceValidUntil': priceValidUntil,
-                    'availability': `https://schema.org/${v.is_available ? 'InStock' : 'OutOfStock'}`
-                }));
-            }
-            return [{
-                '@type': 'Offer',
-                'url': canonicalUrl,
-                'priceCurrency': prod.currency || 'USD',
-                'price': String(prod.price || 0),
-                'priceValidUntil': priceValidUntil,
-                'availability': `https://schema.org/${prod?.is_available ? 'InStock' : 'OutOfStock'}`
-            }];
-        };
+        // One offer for this exact setting + diamond combination (not the setting's variants)
+        const buildOffers = () => [{
+            '@type': 'Offer',
+            'url': canonicalUrl,
+            'sku': [prod.sku, dia.sku].filter(Boolean).join('+'),
+            'priceCurrency': prod.currency || 'USD',
+            'price': String(bundlePrice),
+            'priceValidUntil': priceValidUntil,
+            'availability': `https://schema.org/${bundleAvailable ? 'InStock' : 'OutOfStock'}`
+        }];
 
         const structuredData = {
             '@context': 'https://schema.org/',
             '@type': 'Product',
-            'name': prod.name,
+            'name': bundleName,
             'image': image,
-            'description': prod.description || '',
-            'sku': prod.sku,
+            'description': description,
+            'sku': [prod.sku, dia.sku].filter(Boolean).join('+'),
             'mpn': prod.sku,
+            'additionalProperty': [
+                { '@type': 'PropertyValue', 'name': 'Setting SKU', 'value': prod.sku },
+                { '@type': 'PropertyValue', 'name': 'Diamond SKU', 'value': dia.sku },
+                ...(dia.shape ? [{ '@type': 'PropertyValue', 'name': 'Diamond Shape', 'value': dia.shape }] : []),
+                ...(dia.name ? [{ '@type': 'PropertyValue', 'name': 'Diamond', 'value': dia.name }] : [])
+            ].filter(p => p.value),
             'category': prod.category_name || 'Jewelry',
             'inLanguage': 'en-US',
             'brand': {
@@ -180,8 +186,8 @@ useHead(() => {
             { key: 'og:image:height', property: 'og:image:height', content: '630' },
 
             // Product OG tags (Facebook/Pinterest use these)
-            { key: 'product:availability', property: 'product:availability', content: prod?.is_available ? 'in stock' : 'out of stock' },
-            { key: 'product:price:amount', property: 'product:price:amount', content: String(prod.price || 0) },
+            { key: 'product:availability', property: 'product:availability', content: bundleAvailable ? 'in stock' : 'out of stock' },
+            { key: 'product:price:amount', property: 'product:price:amount', content: String(bundlePrice) },
             { key: 'product:price:currency', property: 'product:price:currency', content: prod.currency || 'USD' },
 
             // Pinterest
