@@ -102,7 +102,12 @@ useHead(() => {
         const dia = bundleData.diamond || {};
         // What the customer pays for the whole bundle (setting + diamond)
         const bundlePrice = bundleData.discounted_price ?? bundleData.price ?? prod.price ?? 0;
-        const bundleName = bundleData.name || prod.name;
+        // Ring bundles come with a combined name; earring (diamond pair) bundles do not, so build it from both parts
+        const pairName = String(dia.name || '').replace(/\s*diamond pair$/i, ' Pair').replace(/\s+/g, ' ').trim();
+        const bundleName = bundleData.name || (prod.name && pairName ? `${prod.name} with ${pairName}` : prod.name);
+        // A pair has two SKUs joined by "|" (with stray spaces): tidy them
+        const diamondSkus = String(dia.sku || '').split('|').map(x => x.trim()).filter(Boolean);
+        const bundleSku = [prod.sku, ...diamondSkus].filter(Boolean).join('+');
         const bundleAvailable = (prod?.is_available ?? true) && (dia?.is_available ?? true);
         // Bundle: the only page that keeps its query string; absolute, single slashes
         const canonicalUrl = metaUrl(config.storeFrontHomeURL, route.fullPath, true);
@@ -129,7 +134,7 @@ useHead(() => {
         const buildOffers = () => [{
             '@type': 'Offer',
             'url': canonicalUrl,
-            'sku': [prod.sku, dia.sku].filter(Boolean).join('+'),
+            'sku': bundleSku,
             'priceCurrency': prod.currency || 'USD',
             'price': String(bundlePrice),
             'priceValidUntil': priceValidUntil,
@@ -142,11 +147,11 @@ useHead(() => {
             'name': bundleName,
             'image': image,
             'description': description,
-            'sku': [prod.sku, dia.sku].filter(Boolean).join('+'),
+            'sku': bundleSku,
             'mpn': prod.sku,
             'additionalProperty': [
                 { '@type': 'PropertyValue', 'name': 'Setting SKU', 'value': prod.sku },
-                { '@type': 'PropertyValue', 'name': 'Diamond SKU', 'value': dia.sku },
+                { '@type': 'PropertyValue', 'name': 'Diamond SKU', 'value': diamondSkus.join(' | ') },
                 ...(dia.shape ? [{ '@type': 'PropertyValue', 'name': 'Diamond Shape', 'value': dia.shape }] : []),
                 ...(dia.name ? [{ '@type': 'PropertyValue', 'name': 'Diamond', 'value': dia.name }] : [])
             ].filter(p => p.value),
