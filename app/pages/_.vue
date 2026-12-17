@@ -152,6 +152,12 @@ useHead(() => {
         const image = prod?.og_image_url || getPrimaryImage(prod, route.query.sku);
         const priceValidUntil = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
 
+        // What the customer pays: the discounted price when there is one, otherwise the normal price
+        const payPrice = (item) => Number(item?.discounted_price) || Number(item?.price) || 0;
+        // The variant picked in the URL (?sku=), else the product itself
+        const selectedVariant = route.query.sku ? prod?.variants?.find(v => v.sku === route.query.sku) : null;
+        const metaPrice = payPrice(selectedVariant) || payPrice(prod);
+
         const buildOffers = () => {
             if (prod?.variants?.length) {
                 return prod.variants.map(v => ({
@@ -159,7 +165,7 @@ useHead(() => {
                     'url': `${config.storeFrontHomeURL}${route.path}?sku=${v.sku}`,
                     'sku': v.sku,
                     'priceCurrency': prod.currency || 'USD',
-                    'price': String(v.price || prod.price || 0),
+                    'price': String(payPrice(v) || payPrice(prod)),
                     'priceValidUntil': priceValidUntil,
                     'availability': `https://schema.org/${v.is_available ? 'InStock' : 'OutOfStock'}`
                 }));
@@ -168,7 +174,7 @@ useHead(() => {
                 '@type': 'Offer',
                 'url': canonicalUrl,
                 'priceCurrency': prod.currency || 'USD',
-                'price': String(prod.price || 0),
+                'price': String(payPrice(prod)),
                 'priceValidUntil': priceValidUntil,
                 'availability': `https://schema.org/${prod?.is_available ? 'InStock' : 'OutOfStock'}`
             }];
@@ -219,7 +225,7 @@ useHead(() => {
 
                 // Product OG tags (Facebook/Pinterest use these)
                 { key: 'product:availability', property: 'product:availability', content: prod?.is_available ? 'in stock' : 'out of stock' },
-                { key: 'product:price:amount', property: 'product:price:amount', content: String(prod.price || 0) },
+                { key: 'product:price:amount', property: 'product:price:amount', content: String(metaPrice) },
                 { key: 'product:price:currency', property: 'product:price:currency', content: prod.currency || 'USD' },
 
                 // Pinterest
